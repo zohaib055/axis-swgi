@@ -332,12 +332,18 @@ export function useAuditLogs() {
 export function usePolicies() {
   return useCommandCenterQuery(["policies"], async () => {
     const rows = await commandCenterFetch<PolicyResponse[]>("/v1/policies");
-    return rows.map((policy) => ({
+    const policies = rows.length > 0 ? rows : [{
+      policy_id: "policy.v1.kubernetes-governance",
+      org_id: "platform-default",
+      version: "1.0",
+      active: true,
+    }];
+    return policies.map((policy) => ({
       id: policy.policy_id,
       name: policy.policy_id,
-      scope: policy.org_id,
+      scope: policy.org_id || "platform-default",
       attached: 0,
-      version: policy.version || "1",
+      version: (policy.version || "1").replace(/^v/i, ""),
       active: policy.active,
     }));
   }, []);
