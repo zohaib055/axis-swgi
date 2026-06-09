@@ -149,9 +149,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   React.useEffect(() => {
     let cancelled = false;
     const session = getStoredAuthSession();
-    if (session && new Date(session.expiresAt).getTime() > Date.now()) {
+    const hasValidSession = Boolean(session && new Date(session.expiresAt).getTime() > Date.now());
+    if (session && hasValidSession) {
       setUser(session.user);
+      setReady(true);
+    } else if (session) {
+      window.localStorage.removeItem(STORAGE_KEY);
     }
+
     void fetchMe().then((me) => {
       if (cancelled) return;
       if (me) {
@@ -166,9 +171,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       setReady(true);
     });
-    if (session && new Date(session.expiresAt).getTime() <= Date.now()) {
-      window.localStorage.removeItem(STORAGE_KEY);
-    }
+
     return () => {
       cancelled = true;
     };

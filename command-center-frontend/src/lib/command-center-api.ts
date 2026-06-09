@@ -231,7 +231,11 @@ function useCommandCenterQuery<T>(
     queryFn,
     initialData,
     retry: 1,
-    staleTime: 15_000,
+    staleTime: 60_000,
+    gcTime: 10 * 60_000,
+    refetchOnMount: false,
+    refetchOnReconnect: false,
+    refetchOnWindowFocus: false,
   }) as DefinedUseQueryResult<T, Error>;
 }
 
