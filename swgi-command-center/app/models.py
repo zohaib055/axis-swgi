@@ -18,6 +18,7 @@ from .modules.clusters.schemas import (
 from .modules.executions.schemas import ExecutionResponse, ExecutionStatusRequest
 from .modules.operators.schemas import OperatorEventRequest, OperatorHeartbeatRequest
 from .modules.orgs.schemas import OrgCreateRequest, OrgResponse, OrgStatus, OrgUpdateRequest
+from .modules.policies.schemas import PolicyCreateRequest, PolicyResponse, PolicyType, PolicyUpdateRequest
 from .modules.receipts.schemas import (
     Decision,
     ExecutionIntentRequest,
@@ -69,6 +70,10 @@ __all__ = [
     "OrgStatus",
     "OrgUpdateRequest",
     "PlanResponse",
+    "PolicyCreateRequest",
+    "PolicyResponse",
+    "PolicyType",
+    "PolicyUpdateRequest",
     "ReceiptListResponse",
     "UsageResponse",
     "UserCreateRequest",

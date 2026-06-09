@@ -84,8 +84,13 @@ type AuditLogResponse = {
 type PolicyResponse = {
   policy_id: string;
   org_id: string;
+  display_name?: string | null;
+  description?: string | null;
   version?: string | null;
   active: boolean;
+  policy_type?: string;
+  editable?: boolean;
+  rules?: Record<string, unknown>;
 };
 
 type ApiKeyResponse = {
@@ -143,6 +148,26 @@ export type SecuritySettings = {
   operator_poll_limit_per_second: number;
   org_admin_requests_per_minute: number;
   burst_window_seconds: number;
+};
+
+export type PolicyInput = {
+  policyId: string;
+  displayName: string;
+  description?: string;
+  version?: string;
+  active: boolean;
+  policyType: "platform" | "tenant";
+  orgId?: string;
+  rules?: Record<string, unknown>;
+};
+
+export type PolicyUpdateInput = {
+  policyId: string;
+  displayName?: string;
+  description?: string;
+  version?: string;
+  active?: boolean;
+  rules?: Record<string, unknown>;
 };
 
 type SettingsResponse = {
@@ -340,13 +365,46 @@ export function usePolicies() {
     }];
     return policies.map((policy) => ({
       id: policy.policy_id,
-      name: policy.policy_id,
+      name: policy.display_name || policy.policy_id,
+      description: policy.description || "",
       scope: policy.org_id || "platform-default",
       attached: 0,
       version: (policy.version || "1").replace(/^v/i, ""),
       active: policy.active,
+      type: policy.policy_type || (policy.org_id === "platform-default" ? "platform" : "tenant"),
+      editable: policy.editable ?? true,
+      rules: policy.rules || {},
     }));
   }, []);
+}
+
+export async function createPolicy(input: PolicyInput) {
+  const query = input.policyType === "tenant" && input.orgId ? `?org_id=${encodeURIComponent(input.orgId)}` : "";
+  return commandCenterFetch<PolicyResponse>(`/v1/policies${query}`, {
+    method: "POST",
+    json: {
+      policy_id: input.policyId,
+      display_name: input.displayName,
+      description: input.description || null,
+      version: input.version || "1.0",
+      active: input.active,
+      policy_type: input.policyType,
+      rules: input.rules || {},
+    },
+  });
+}
+
+export async function updatePolicy(input: PolicyUpdateInput) {
+  return commandCenterFetch<PolicyResponse>(`/v1/policies/${input.policyId}`, {
+    method: "PATCH",
+    json: {
+      display_name: input.displayName,
+      description: input.description,
+      version: input.version,
+      active: input.active,
+      rules: input.rules,
+    },
+  });
 }
 
 export function useExecutions() {

@@ -58,6 +58,9 @@ from .models import (
     PasswordChangeRequest,
     PasswordResetConfirmRequest,
     PasswordResetRequest,
+    PolicyCreateRequest,
+    PolicyResponse,
+    PolicyUpdateRequest,
     SelfServiceSignupRequest,
     UsageResponse,
     UserActionTokenResponse,
@@ -926,10 +929,58 @@ def clusters(org_id: str | None = None, auth: AuthContext = Depends(get_auth_con
 
 
 @app.get("/v1/policies")
-def policies(org_id: str | None = None, auth: AuthContext = Depends(get_auth_context)) -> list[dict[str, Any]]:
+def policies(org_id: str | None = None, auth: AuthContext = Depends(get_auth_context)) -> list[PolicyResponse]:
     require_role(auth, {"platform_admin", "platform_viewer", "org_admin", "org_viewer"})
     scoped_org_id = _org_filter_for(auth, org_id)
-    return store.list_policies(org_id=scoped_org_id)
+    return [PolicyResponse(**policy) for policy in store.list_policies(org_id=scoped_org_id)]
+
+
+@app.post("/v1/policies", response_model=PolicyResponse)
+def create_policy(req: PolicyCreateRequest, request: Request, auth: AuthContext = Depends(get_auth_context)) -> PolicyResponse:
+    require_role(auth, {"platform_admin", "org_admin"})
+    payload = req.model_dump(mode="json")
+    if req.policy_type == "platform":
+        require_role(auth, {"platform_admin"})
+        payload["org_id"] = "platform-default"
+        payload["editable"] = payload.get("editable", True)
+    else:
+        if auth.role == "platform_admin":
+            org_id = request.query_params.get("org_id")
+            if not org_id:
+                raise HTTPException(status_code=400, detail="org_id query parameter is required for tenant policies")
+        else:
+            org_id = auth.org_id
+        if not org_id or not store.get_org(org_id):
+            raise HTTPException(status_code=404, detail="Org not found")
+        payload["org_id"] = org_id
+        payload["policy_type"] = "tenant"
+        payload["editable"] = True
+    try:
+        policy = store.create_policy(payload)
+    except Exception as exc:
+        raise HTTPException(status_code=409, detail="Policy could not be created") from exc
+    _audit(auth, action="create_policy", resource_type="policy", resource_id=policy["policy_id"], org_id=policy["org_id"], request=request)
+    return PolicyResponse(**policy)
+
+
+@app.patch("/v1/policies/{policy_id}", response_model=PolicyResponse)
+def update_policy(policy_id: str, req: PolicyUpdateRequest, request: Request, auth: AuthContext = Depends(get_auth_context)) -> PolicyResponse:
+    require_role(auth, {"platform_admin", "org_admin"})
+    existing = store.get_policy(policy_id)
+    if not existing:
+        raise HTTPException(status_code=404, detail="Policy not found")
+    if existing["policy_type"] == "platform":
+        require_role(auth, {"platform_admin"})
+    else:
+        require_org_access(auth, existing["org_id"], write=True)
+    if not existing["editable"] and auth.role != "platform_admin":
+        raise HTTPException(status_code=403, detail="Policy is not editable")
+    patch = req.model_dump(exclude_unset=True, mode="json")
+    policy = store.update_policy(policy_id, patch)
+    if not policy:
+        raise HTTPException(status_code=404, detail="Policy not found")
+    _audit(auth, action="update_policy", resource_type="policy", resource_id=policy_id, org_id=policy["org_id"], request=request)
+    return PolicyResponse(**policy)
 
 
 @app.post("/v1/operator-events")

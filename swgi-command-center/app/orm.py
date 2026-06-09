@@ -53,9 +53,15 @@ class Policy(Base):
 
     policy_id: Mapped[str] = mapped_column(Text, primary_key=True)
     org_id: Mapped[str] = mapped_column(ForeignKey("organizations.org_id"), nullable=False)
+    display_name: Mapped[str | None] = mapped_column(Text)
+    description: Mapped[str | None] = mapped_column(Text)
     version: Mapped[str | None] = mapped_column(Text)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
+    policy_type: Mapped[str] = mapped_column(Text, default="tenant")
+    editable: Mapped[bool] = mapped_column(Boolean, default=True)
+    rules: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
 class TrustReceipt(Base):

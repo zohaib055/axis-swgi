@@ -51,6 +51,19 @@ CLUSTER_FIELDS = (
     "last_heartbeat_at",
     "updated_at",
 )
+POLICY_FIELDS = (
+    "policy_id",
+    "org_id",
+    "display_name",
+    "description",
+    "version",
+    "active",
+    "policy_type",
+    "editable",
+    "rules",
+    "created_at",
+    "updated_at",
+)
 API_KEY_FIELDS = (
     "api_key_id",
     "org_id",
@@ -705,19 +718,33 @@ class CommandCenterStore:
     def list_policies(self, org_id: str | None = None) -> list[dict[str, Any]]:
         stmt = select(Policy)
         if org_id:
-            stmt = stmt.where(Policy.org_id == org_id)
+            stmt = stmt.where(Policy.org_id.in_([org_id, "platform-default"]))
         stmt = stmt.order_by(Policy.created_at.desc())
         with session_scope(self.session_factory) as session:
-            return [
-                {
-                    "policy_id": row.policy_id,
-                    "org_id": row.org_id,
-                    "version": row.version,
-                    "active": row.active,
-                    "created_at": row.created_at,
-                }
-                for row in session.scalars(stmt).all()
-            ]
+            return [_as_dict(row, POLICY_FIELDS) for row in session.scalars(stmt).all()]
+
+    def get_policy(self, policy_id: str) -> dict[str, Any] | None:
+        with session_scope(self.session_factory) as session:
+            policy = session.get(Policy, policy_id)
+            return _as_dict(policy, POLICY_FIELDS) if policy else None
+
+    def create_policy(self, payload: dict[str, Any]) -> dict[str, Any]:
+        with session_scope(self.session_factory) as session:
+            policy = Policy(**payload)
+            session.add(policy)
+            session.flush()
+            return _as_dict(policy, POLICY_FIELDS)
+
+    def update_policy(self, policy_id: str, patch: dict[str, Any]) -> dict[str, Any] | None:
+        with session_scope(self.session_factory) as session:
+            policy = session.get(Policy, policy_id)
+            if not policy:
+                return None
+            for key, value in patch.items():
+                setattr(policy, key, value)
+            policy.updated_at = datetime.now(tz=timezone.utc)
+            session.flush()
+            return _as_dict(policy, POLICY_FIELDS)
 
     def persist_operator_event(self, event: dict[str, Any]) -> None:
         with session_scope(self.session_factory) as session:
