@@ -43,6 +43,7 @@ CLUSTER_FIELDS = (
     "runtime",
     "display_name",
     "status",
+    "default_policy_id",
     "created_at",
     "last_seen_at",
     "health",
@@ -462,6 +463,7 @@ class CommandCenterStore:
                 runtime=cluster["runtime"],
                 display_name=cluster["display_name"],
                 status="pending",
+                default_policy_id=cluster.get("default_policy_id"),
                 install_token_hash=install_token_hash,
             )
             session.add(row)
@@ -490,6 +492,7 @@ class CommandCenterStore:
                         org_id=receipt["org_id"],
                         runtime=receipt.get("runtime", "kubernetes"),
                         status="active",
+                        default_policy_id=receipt["policy_id"],
                         last_seen_at=now,
                     )
                 )

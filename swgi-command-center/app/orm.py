@@ -29,6 +29,7 @@ class Cluster(Base):
     runtime: Mapped[str] = mapped_column(Text, default="kubernetes")
     display_name: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(Text, default="pending")
+    default_policy_id: Mapped[str | None] = mapped_column(Text)
     install_token_hash: Mapped[str | None] = mapped_column(Text)
     heartbeat_namespace: Mapped[str | None] = mapped_column(Text)
     health: Mapped[str | None] = mapped_column(Text)

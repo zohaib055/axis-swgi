@@ -15,6 +15,7 @@ class ClusterCreateRequest(BaseModel):
     cluster_id: str = Field(default_factory=lambda: f"cluster-{uuid.uuid4()}")
     display_name: str = Field(..., min_length=1)
     runtime: ClusterRuntime = "kubernetes"
+    default_policy_id: str | None = None
 
 
 class ClusterResponse(BaseModel):
@@ -23,6 +24,7 @@ class ClusterResponse(BaseModel):
     runtime: str
     display_name: str | None = None
     status: str
+    default_policy_id: str | None = None
     created_at: datetime
     last_seen_at: datetime | None = None
     health: str | None = None

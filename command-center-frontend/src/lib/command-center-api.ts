@@ -22,6 +22,7 @@ type ClusterResponse = {
   runtime: string;
   display_name?: string | null;
   status: string;
+  default_policy_id?: string | null;
   health?: string | null;
   operator_version?: string | null;
   heartbeat_namespace?: string | null;
@@ -239,7 +240,7 @@ function useCommandCenterQuery<T>(
   return useQuery({
     queryKey: ["command-center", ...key],
     queryFn,
-    initialData,
+    placeholderData: initialData,
     retry: 1,
     staleTime: options.staleTime ?? 60_000,
     gcTime: 10 * 60_000,
@@ -286,6 +287,7 @@ export function useClusters() {
       org: cluster.org_id,
       runtime: mapRuntime(cluster.runtime),
       status: mapClusterStatus(cluster.health || cluster.status),
+      defaultPolicy: cluster.default_policy_id || "policy.v1.kubernetes-governance",
       lastHeartbeat: relative(cluster.last_heartbeat_at || cluster.last_seen_at),
       operatorVersion: cluster.operator_version || "unknown",
       namespaces: 0,
@@ -598,13 +600,14 @@ export async function createOrganization(input: { orgId: string; displayName: st
   });
 }
 
-export async function registerCluster(input: { orgId: string; clusterId: string; displayName: string; runtime: string }) {
+export async function registerCluster(input: { orgId: string; clusterId: string; displayName: string; runtime: string; defaultPolicyId?: string }) {
   return commandCenterFetch<ClusterRegistrationResponse>(`/v1/orgs/${input.orgId}/clusters`, {
     method: "POST",
     json: {
       cluster_id: input.clusterId,
       display_name: input.displayName,
       runtime: input.runtime,
+      default_policy_id: input.defaultPolicyId || null,
     },
   });
 }

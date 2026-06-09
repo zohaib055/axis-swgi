@@ -716,6 +716,7 @@ def create_cluster(
         "COMMAND_CENTER_URL": settings.command_center_url,
         "ORG_ID": org_id,
         "CLUSTER_ID": cluster["cluster_id"],
+        "POLICY_ID": cluster.get("default_policy_id") or config.policy_id,
         "OPERATOR_TOKEN": install_token,
         "PUBLIC_SIGNING_KEY_PEM": _public_signing_key_pem(),
     }

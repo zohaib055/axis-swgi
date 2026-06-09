@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { RequirePermission, useAuth } from "@/lib/auth";
-import { createOrganization, createUser, registerCluster } from "@/lib/command-center-api";
+import { createOrganization, createUser, registerCluster, usePolicies } from "@/lib/command-center-api";
 
 export const Route = createFileRoute("/onboarding")({
   head: () => ({ meta: [{ title: "Onboarding — SWGI" }] }),
@@ -33,16 +33,29 @@ function OnboardingContent() {
   const [clusterId, setClusterId] = useState("");
   const [clusterName, setClusterName] = useState("");
   const [runtime, setRuntime] = useState("kubernetes");
+  const [policyId, setPolicyId] = useState("policy.v1.kubernetes-governance");
   const [install, setInstall] = useState<Record<string, string> | null>(null);
+  const { data: policies } = usePolicies();
   const isPlatformAdmin = auth.user?.role === "platform_admin";
   const effectiveOrgId = isPlatformAdmin ? orgId : auth.user?.orgId || "";
+  const availablePolicies = policies.filter((policy) => (
+    policy.active !== false &&
+    (policy.type === "platform" || !effectiveOrgId || policy.scope === effectiveOrgId)
+  ));
+  const selectedPolicyId = policyId || availablePolicies[0]?.id || "policy.v1.kubernetes-governance";
   const mutation = useMutation({
     mutationFn: async () => {
       if (isPlatformAdmin) {
         await createOrganization({ orgId, displayName: orgName });
         await createUser({ email: adminEmail, password: adminPassword, role: "org_admin", orgId });
       }
-      const cluster = await registerCluster({ orgId: effectiveOrgId, clusterId, displayName: clusterName, runtime });
+      const cluster = await registerCluster({
+        orgId: effectiveOrgId,
+        clusterId,
+        displayName: clusterName,
+        runtime,
+        defaultPolicyId: selectedPolicyId,
+      });
       return cluster.install;
     },
     onSuccess: (nextInstall) => {
@@ -95,6 +108,19 @@ function OnboardingContent() {
                     <SelectItem value="gke">GKE</SelectItem>
                     <SelectItem value="eks">EKS</SelectItem>
                     <SelectItem value="aks">AKS</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label>Default policy</Label>
+                <Select value={selectedPolicyId} onValueChange={setPolicyId}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {availablePolicies.map((policy) => (
+                      <SelectItem key={`${policy.scope}-${policy.id}`} value={policy.id}>
+                        {policy.name} · {policy.type === "platform" ? "platform" : policy.scope}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
