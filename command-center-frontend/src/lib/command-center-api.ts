@@ -254,7 +254,13 @@ export function useClusters() {
 
 export function useReceipts() {
   return useCommandCenterQuery(["receipts"], async () => {
-    const response = await commandCenterFetch<ReceiptListResponse>("/v1/receipts?limit=100");
+    const [response, operatorEvents] = await Promise.all([
+      commandCenterFetch<ReceiptListResponse>("/v1/receipts?limit=100"),
+      commandCenterFetch<OperatorEventResponse[]>("/v1/operator-events?limit=100"),
+    ]);
+    const enforcementByReceipt = new Map(
+      operatorEvents.map((event) => [event.receipt_id, mapOperatorStatus(event.enforcement_status)]),
+    );
     return response.items.map((receipt) => ({
       id: receipt.receipt_id,
       org: receipt.org_id,
@@ -266,7 +272,9 @@ export function useReceipts() {
       payloadHash: receipt.payload_hash,
       signatureStatus: "verified",
       expiresAt: relative(receipt.expires_at),
-      enforcement: receipt.decision === "DENY" ? "blocked" : "pending",
+      enforcement: receipt.decision === "DENY"
+        ? "blocked"
+        : enforcementByReceipt.get(receipt.receipt_id) || "pending",
       createdAt: relative(receipt.created_at),
     }));
   }, []);
@@ -347,7 +355,7 @@ export function useExecutions() {
       workload: receipt.workload,
       action: "governed execution",
       payloadHash: receipt.payloadHash,
-      status: (receipt.enforcement === "blocked" ? "rejected" : "pending") as ExecStatus,
+      status: mapEnforcementToExecutionStatus(receipt.enforcement),
       createdAt: receipt.createdAt,
       updatedAt: receipt.createdAt,
     })),
@@ -542,6 +550,15 @@ function mapOperatorStatus(status: string): string {
   const normalized = status.toLowerCase();
   if (normalized === "succeeded") return "applied";
   return normalized;
+}
+
+function mapEnforcementToExecutionStatus(status: string): ExecStatus {
+  const normalized = status.toLowerCase();
+  if (normalized === "applied" || normalized === "succeeded") return "succeeded";
+  if (normalized === "blocked" || normalized === "rejected") return "rejected";
+  if (normalized === "failed") return "failed";
+  if (normalized === "running" || normalized === "claimed") return "running";
+  return "pending";
 }
 
 function title(value: string): string {
