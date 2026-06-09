@@ -195,6 +195,12 @@ const EMPTY_USAGE = {
   planLimit: 0,
 };
 
+const LIVE_REFETCH_MS = {
+  fast: 5_000,
+  normal: 10_000,
+  slow: 15_000,
+} as const;
+
 async function commandCenterFetch<T>(
   path: string,
   init: RequestInit & { json?: unknown } = {},
@@ -225,14 +231,20 @@ function useCommandCenterQuery<T>(
   key: readonly unknown[],
   queryFn: () => Promise<T>,
   initialData: T,
+  options: {
+    refetchInterval?: number | false;
+    staleTime?: number;
+  } = {},
 ): DefinedUseQueryResult<T, Error> {
   return useQuery({
     queryKey: ["command-center", ...key],
     queryFn,
     initialData,
     retry: 1,
-    staleTime: 60_000,
+    staleTime: options.staleTime ?? 60_000,
     gcTime: 10 * 60_000,
+    refetchInterval: options.refetchInterval,
+    refetchIntervalInBackground: false,
     refetchOnMount: false,
     refetchOnReconnect: false,
     refetchOnWindowFocus: false,
@@ -278,7 +290,7 @@ export function useClusters() {
       operatorVersion: cluster.operator_version || "unknown",
       namespaces: 0,
     }));
-  }, []);
+  }, [], { refetchInterval: LIVE_REFETCH_MS.slow, staleTime: LIVE_REFETCH_MS.slow });
 }
 
 export function useReceipts() {
@@ -306,7 +318,7 @@ export function useReceipts() {
         : enforcementByReceipt.get(receipt.receipt_id) || "pending",
       createdAt: relative(receipt.created_at),
     }));
-  }, []);
+  }, [], { refetchInterval: LIVE_REFETCH_MS.normal, staleTime: LIVE_REFETCH_MS.normal });
 }
 
 export function useUsage() {
@@ -323,7 +335,7 @@ export function useUsage() {
       monthlyUsage: usage.total_executions,
       planLimit: Math.max(usage.total_executions, 1),
     };
-  }, EMPTY_USAGE);
+  }, EMPTY_USAGE, { refetchInterval: LIVE_REFETCH_MS.slow, staleTime: LIVE_REFETCH_MS.slow });
 }
 
 export function useOperatorEvents() {
@@ -339,7 +351,7 @@ export function useOperatorEvents() {
       message: event.error_summary || event.error_code || event.enforcement_status,
       at: relative(event.created_at),
     }));
-  }, []);
+  }, [], { refetchInterval: LIVE_REFETCH_MS.fast, staleTime: LIVE_REFETCH_MS.fast });
 }
 
 export function useAuditLogs() {
