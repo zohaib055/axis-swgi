@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
+import { TableSkeleton } from "@/components/table-skeleton";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -15,7 +16,7 @@ export const Route = createFileRoute("/receipts")({
 
 function Receipts() {
   const [decision, setDecision] = useState("all");
-  const { data: receipts } = useReceipts();
+  const { data: receipts, isFetching } = useReceipts();
   const [active, setActive] = useState<(typeof receipts)[number] | null>(null);
   const filtered = useMemo(
     () => receipts.filter((r) => decision === "all" || r.decision === decision),
@@ -56,19 +57,23 @@ function Receipts() {
                 <th className="px-4 py-2 text-left">Issued</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border">
-              {filtered.map((r) => (
-                <tr key={r.id} className="cursor-pointer hover:bg-muted/30" onClick={() => setActive(r)}>
-                  <td className="px-4 py-2 font-mono text-[11px]">{r.id}</td>
-                  <td className="px-4 py-2 font-mono text-[11px] text-muted-foreground">{r.cluster}</td>
-                  <td className="px-4 py-2 text-muted-foreground">{r.namespace}/{r.workload}</td>
-                  <td className="px-4 py-2"><StatusBadge variant={r.decision === "ALLOW" ? "allow" : r.decision === "DENY" ? "deny" : "modify"}>{r.decision}</StatusBadge></td>
-                  <td className="px-4 py-2 text-muted-foreground">{r.policy}</td>
-                  <td className="px-4 py-2"><StatusBadge dot variant="success">verified</StatusBadge></td>
-                  <td className="px-4 py-2 tabular-nums text-muted-foreground">{r.createdAt}</td>
-                </tr>
-              ))}
-            </tbody>
+            {isFetching && receipts.length === 0 ? (
+              <TableSkeleton columns={7} rows={5} />
+            ) : (
+              <tbody className="divide-y divide-border">
+                {filtered.map((r) => (
+                  <tr key={r.id} className="cursor-pointer hover:bg-muted/30" onClick={() => setActive(r)}>
+                    <td className="px-4 py-2 font-mono text-[11px]">{r.id}</td>
+                    <td className="px-4 py-2 font-mono text-[11px] text-muted-foreground">{r.cluster}</td>
+                    <td className="px-4 py-2 text-muted-foreground">{r.namespace}/{r.workload}</td>
+                    <td className="px-4 py-2"><StatusBadge variant={r.decision === "ALLOW" ? "allow" : r.decision === "DENY" ? "deny" : "modify"}>{r.decision}</StatusBadge></td>
+                    <td className="px-4 py-2 text-muted-foreground">{r.policy}</td>
+                    <td className="px-4 py-2"><StatusBadge dot variant="success">verified</StatusBadge></td>
+                    <td className="px-4 py-2 tabular-nums text-muted-foreground">{r.createdAt}</td>
+                  </tr>
+                ))}
+              </tbody>
+            )}
           </table>
         </Card>
       </div>

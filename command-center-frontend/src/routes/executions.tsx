@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
+import { TableSkeleton } from "@/components/table-skeleton";
 import { Card } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -21,7 +22,7 @@ function variantFor(s: ExecStatus) {
 
 function Executions() {
   const [tab, setTab] = useState<string>("all");
-  const { data: executions } = useExecutions();
+  const { data: executions, isFetching } = useExecutions();
   const [active, setActive] = useState<(typeof executions)[number] | null>(null);
   const filtered = executions.filter((e) => tab === "all" || e.status === tab);
 
@@ -48,20 +49,24 @@ function Executions() {
                 <th className="px-4 py-2 text-left">Updated</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border">
-              {filtered.map((e) => (
-                <tr key={e.id} className="cursor-pointer hover:bg-muted/30" onClick={() => setActive(e)}>
-                  <td className="px-4 py-2 font-mono text-[11px]">{e.id}</td>
-                  <td className="px-4 py-2 font-mono text-[11px] text-muted-foreground">{e.receiptId}</td>
-                  <td className="px-4 py-2 font-mono text-[11px] text-muted-foreground">{e.cluster}</td>
-                  <td className="px-4 py-2 text-muted-foreground">{e.namespace}/{e.workload}</td>
-                  <td className="px-4 py-2 text-muted-foreground">{e.action}</td>
-                  <td className="px-4 py-2"><StatusBadge dot variant={variantFor(e.status) as any}>{e.status}</StatusBadge></td>
-                  <td className="px-4 py-2 tabular-nums text-muted-foreground">{e.createdAt}</td>
-                  <td className="px-4 py-2 tabular-nums text-muted-foreground">{e.updatedAt}</td>
-                </tr>
-              ))}
-            </tbody>
+            {isFetching && executions.length === 0 ? (
+              <TableSkeleton columns={8} rows={5} />
+            ) : (
+              <tbody className="divide-y divide-border">
+                {filtered.map((e) => (
+                  <tr key={e.id} className="cursor-pointer hover:bg-muted/30" onClick={() => setActive(e)}>
+                    <td className="px-4 py-2 font-mono text-[11px]">{e.id}</td>
+                    <td className="px-4 py-2 font-mono text-[11px] text-muted-foreground">{e.receiptId}</td>
+                    <td className="px-4 py-2 font-mono text-[11px] text-muted-foreground">{e.cluster}</td>
+                    <td className="px-4 py-2 text-muted-foreground">{e.namespace}/{e.workload}</td>
+                    <td className="px-4 py-2 text-muted-foreground">{e.action}</td>
+                    <td className="px-4 py-2"><StatusBadge dot variant={variantFor(e.status) as any}>{e.status}</StatusBadge></td>
+                    <td className="px-4 py-2 tabular-nums text-muted-foreground">{e.createdAt}</td>
+                    <td className="px-4 py-2 tabular-nums text-muted-foreground">{e.updatedAt}</td>
+                  </tr>
+                ))}
+              </tbody>
+            )}
           </table>
         </Card>
       </div>

@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
+import { TableSkeleton } from "@/components/table-skeleton";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -29,7 +30,7 @@ function Clusters() {
 
 function ClustersContent() {
   const [runtime, setRuntime] = useState<string>("all");
-  const { data: clusters } = useClusters();
+  const { data: clusters, isFetching } = useClusters();
   const auth = useAuth();
   const canWriteCluster = auth.can("cluster:write");
   const [active, setActive] = useState<(typeof clusters)[number] | null>(null);
@@ -69,19 +70,23 @@ function ClustersContent() {
                 <th className="px-4 py-2 text-right">Namespaces</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border">
-              {filtered.map((c) => (
-                <tr key={c.id} className="cursor-pointer hover:bg-muted/30" onClick={() => { setActive(c); setShowToken(false); }}>
-                  <td className="px-4 py-2"><div className="font-medium">{c.name}</div><div className="font-mono text-[10px] text-muted-foreground">{c.id}</div></td>
-                  <td className="px-4 py-2 font-mono text-[11px] text-muted-foreground">{c.org}</td>
-                  <td className="px-4 py-2 text-muted-foreground">{c.runtime}</td>
-                  <td className="px-4 py-2"><StatusBadge dot variant={c.status === "healthy" ? "success" : c.status === "degraded" ? "warning" : "destructive"}>{c.status}</StatusBadge></td>
-                  <td className="px-4 py-2 tabular-nums text-muted-foreground">{c.operatorVersion}</td>
-                  <td className="px-4 py-2 tabular-nums text-muted-foreground">{c.lastHeartbeat}</td>
-                  <td className="px-4 py-2 text-right tabular-nums">{c.namespaces}</td>
-                </tr>
-              ))}
-            </tbody>
+            {isFetching && clusters.length === 0 ? (
+              <TableSkeleton columns={7} rows={5} />
+            ) : (
+              <tbody className="divide-y divide-border">
+                {filtered.map((c) => (
+                  <tr key={c.id} className="cursor-pointer hover:bg-muted/30" onClick={() => { setActive(c); setShowToken(false); }}>
+                    <td className="px-4 py-2"><div className="font-medium">{c.name}</div><div className="font-mono text-[10px] text-muted-foreground">{c.id}</div></td>
+                    <td className="px-4 py-2 font-mono text-[11px] text-muted-foreground">{c.org}</td>
+                    <td className="px-4 py-2 text-muted-foreground">{c.runtime}</td>
+                    <td className="px-4 py-2"><StatusBadge dot variant={c.status === "healthy" ? "success" : c.status === "degraded" ? "warning" : "destructive"}>{c.status}</StatusBadge></td>
+                    <td className="px-4 py-2 tabular-nums text-muted-foreground">{c.operatorVersion}</td>
+                    <td className="px-4 py-2 tabular-nums text-muted-foreground">{c.lastHeartbeat}</td>
+                    <td className="px-4 py-2 text-right tabular-nums">{c.namespaces}</td>
+                  </tr>
+                ))}
+              </tbody>
+            )}
           </table>
         </Card>
       </div>
