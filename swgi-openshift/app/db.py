@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import time
 from pathlib import Path
 from typing import Any
 from typing import Protocol
@@ -266,8 +267,9 @@ class ReceiptStoreSQLite:
                 """
                 INSERT OR IGNORE INTO receipts (
                     receipt_id, org_id, node_id, timestamp, workload_id, policy_id, result,
-                    payload_hash, latency_ms, integrity_classification, reason, schema_version, raw_json
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    payload_hash, latency_ms, integrity_classification, reason, schema_version, raw_json,
+                    created_at_epoch_ms
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     receipt["receipt_id"],
@@ -283,6 +285,7 @@ class ReceiptStoreSQLite:
                     receipt.get("reason"),
                     receipt.get("schema_version"),
                     json.dumps(receipt, separators=(",", ":"), ensure_ascii=False),
+                    int(time.time() * 1000),
                 ),
             )
             conn.commit()

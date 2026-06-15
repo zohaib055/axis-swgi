@@ -11,7 +11,19 @@ spec:
   logLevel: INFO
   logFormat: json
   orgId: org-prod
-  nodeId: fen-ocp-001
+  clusterId: gke-001
+  nodeId: gke-001
+  policyId: policy.v1.kubernetes-governance
+  commandCenter:
+    url: https://swgi-command-center-514380078124.us-central1.run.app
+    orgId: org-prod
+    clusterId: gke-001
+    policyId: policy.v1.kubernetes-governance
+    operatorToken: change-operator-token
+    publicSigningKeyPem: |
+      -----BEGIN PUBLIC KEY-----
+      REPLACE_WITH_REAL_PUBLIC_KEY
+      -----END PUBLIC KEY-----
   policyPath: /opt/app-root/src/axis-swgi-api/data/input/policy.json
   receiptStoreBackend: sqlite
   receiptDbPath: /tmp/swgi/receipts.db

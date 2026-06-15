@@ -754,7 +754,10 @@ def operator_heartbeat(
 
 @app.post("/v1/intents", response_model=IntentDecisionResponse)
 def submit_intent(req: ExecutionIntentRequest, request: Request, auth: AuthContext = Depends(get_auth_context)) -> IntentDecisionResponse:
-    require_org_access(auth, req.org_id, write=True)
+    if auth.role == "operator":
+        require_cluster_operator(auth, req.org_id, req.cluster_id)
+    else:
+        require_org_access(auth, req.org_id, write=True)
     t0 = time.perf_counter()
     authority_role = "admin" if auth.role in {"platform_admin", "org_admin"} else auth.role
     authority = {"role": authority_role, **req.authority}

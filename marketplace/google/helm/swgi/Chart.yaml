@@ -1,0 +1,6 @@
+apiVersion: v2
+name: swgi
+description: SWGI operator and governance enforcement runtime for Kubernetes
+type: application
+version: 0.1.6
+appVersion: "0.1.4"

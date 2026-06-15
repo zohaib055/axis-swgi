@@ -41,6 +41,37 @@ spec:
                   type: string
                 nodeId:
                   type: string
+                clusterId:
+                  type: string
+                policyId:
+                  type: string
+                operatorToken:
+                  type: string
+                publicSigningKeyPem:
+                  type: string
+                commandCenterUrl:
+                  type: string
+                operatorVersion:
+                  type: string
+                commandCenterTimeoutSeconds:
+                  type: number
+                commandCenter:
+                  type: object
+                  properties:
+                    url:
+                      type: string
+                    orgId:
+                      type: string
+                    clusterId:
+                      type: string
+                    policyId:
+                      type: string
+                    operatorToken:
+                      type: string
+                    publicSigningKeyPem:
+                      type: string
+                    timeoutSeconds:
+                      type: number
                 policyPath:
                   type: string
                 receiptStoreBackend:

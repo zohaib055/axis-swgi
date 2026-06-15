@@ -16,6 +16,7 @@ from swgi_core.config import SWGIConfig
 from swgi_core.evaluator import SWGIEnforcementNode
 from swgi_core.policy_engine import PolicyEngine
 
+from . import command_center
 from .auth import AuthContext, require_admin, require_auth
 from .config import settings
 from .db import get_receipt_store
@@ -104,18 +105,52 @@ def authorize(req: AuthorizeRequest, auth: AuthContext = Depends(require_admin))
     authority.setdefault("token", auth.token)
     authority.setdefault("role", auth.role)
 
-    decision, receipt = node.evaluate(
-        intent=req.intent,
-        context=req.context,
-        action=req.action,
-        authority=authority,
-        workload_id=req.workload_id,
-    )
+    command_center_decision = None
+    try:
+        command_center_decision = command_center.submit_intent(req)
+    except Exception as exc:
+        logger.warning("command_center.intent_failed workload_id=%s error=%s", req.workload_id, exc)
+
+    if command_center_decision:
+        decision = command_center_decision["result"]
+        receipt = {
+            "receipt_id": command_center_decision["receipt_id"],
+            "org_id": settings.org_id,
+            "node_id": settings.node_id,
+            "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "workload_id": req.workload_id,
+            "policy_id": config.policy_id,
+            "result": decision,
+            "reason": command_center_decision.get("reason"),
+            "payload_hash": "command-center",
+            "authority_token_hash": "command-center",
+            "signature": "command-center",
+            "signature_algorithm": "Ed25519",
+            "schema_version": "v1.0",
+        }
+    else:
+        decision, receipt = node.evaluate(
+            intent=req.intent,
+            context=req.context,
+            action=req.action,
+            authority=authority,
+            workload_id=req.workload_id,
+        )
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
     receipt["latency_ms"] = round(elapsed_ms, 4)
     receipt["request_payload"] = req.model_dump(mode="json")
     store.persist(receipt)
     metrics.observe_authorize(elapsed_ms, decision)
+    namespace = str(req.context.get("namespace", settings.namespace))
+    try:
+        command_center.report_event(
+            receipt_id=str(receipt.get("receipt_id")),
+            workload_id=req.workload_id,
+            namespace=namespace,
+            enforcement_status="applied" if decision in {"ALLOW", "MODIFY"} else "blocked",
+        )
+    except Exception as exc:
+        logger.warning("command_center.event_failed receipt_id=%s error=%s", receipt.get("receipt_id"), exc)
 
     logger.info(
         "receipt.generated receipt_id=%s org_id=%s node_id=%s decision=%s policy_id=%s",

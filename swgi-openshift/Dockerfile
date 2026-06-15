@@ -10,7 +10,8 @@ LABEL name="swgi-core" \
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1
+    PIP_NO_CACHE_DIR=1 \
+    PYTHONPATH=/opt/app-root/src:/opt/app-root/src/swgi_core
 
 WORKDIR /opt/app-root/src
 
@@ -19,7 +20,6 @@ RUN ln -sf /usr/bin/python3.11 /usr/bin/python3 && ln -sf /usr/bin/pip3.11 /usr/
 
 COPY swgi_core /opt/app-root/src/swgi_core
 COPY swgi-openshift /opt/app-root/src/swgi-openshift
-COPY swgi-openshift/licenses /licenses
 
 WORKDIR /opt/app-root/src/swgi-openshift
 RUN pip3 install --upgrade pip && pip3 install -r requirements.txt

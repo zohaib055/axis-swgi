@@ -16,6 +16,14 @@ class Settings(BaseModel):
     swgi_mode: str = Field(default_factory=lambda: os.getenv("SWGI_MODE", "production").strip().lower())
     org_id: str = Field(default_factory=lambda: os.getenv("SWGI_ORG_ID", "org-prod"))
     node_id: str = Field(default_factory=lambda: os.getenv("SWGI_NODE_ID", "fen-ocp-001"))
+    cluster_id: str = Field(default_factory=lambda: os.getenv("CLUSTER_ID", os.getenv("SWGI_NODE_ID", "fen-ocp-001")))
+    namespace: str = Field(default_factory=lambda: os.getenv("NAMESPACE", "swgi-system"))
+    command_center_url: str = Field(default_factory=lambda: os.getenv("COMMAND_CENTER_URL", "").rstrip("/"))
+    operator_token: str = Field(default_factory=lambda: os.getenv("OPERATOR_TOKEN", ""))
+    public_signing_key_pem: str = Field(default_factory=lambda: os.getenv("PUBLIC_SIGNING_KEY_PEM", ""))
+    command_center_timeout_seconds: float = Field(
+        default_factory=lambda: float(os.getenv("COMMAND_CENTER_TIMEOUT_SECONDS", "10"))
+    )
     policy_path: str = Field(default_factory=lambda: os.getenv("POLICY_PATH", "data/input/policy.json"))
     signing_key_path: str = Field(
         default_factory=lambda: os.getenv("SIGNING_KEY_PATH", "/tmp/secrets/signing_key_ed25519.pem")
@@ -45,6 +53,8 @@ class Settings(BaseModel):
             raise ValueError("DATABASE_URL is required when RECEIPT_STORE_BACKEND=postgres")
         if not self.admin_api_token or not self.viewer_api_token:
             raise ValueError("ADMIN_API_TOKEN and VIEWER_API_TOKEN are required")
+        if self.command_center_url and not self.operator_token:
+            raise ValueError("OPERATOR_TOKEN is required when COMMAND_CENTER_URL is configured")
         if not Path(self.policy_path).exists():
             raise ValueError(f"POLICY_PATH not found: {self.policy_path}")
         if not Path(self.signing_key_path).exists():

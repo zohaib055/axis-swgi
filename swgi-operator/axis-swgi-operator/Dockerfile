@@ -21,7 +21,6 @@ RUN dnf upgrade -y python3.11 python3.11-libs \
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY axis-swgi-operator /opt/app-root/src/axis-swgi-operator
-COPY axis-swgi-operator/licenses /licenses
 
 USER 1001
 

@@ -1,0 +1,42 @@
+apiVersion: swgi.io/v1alpha1
+kind: SwgiDeployment
+metadata:
+  name: {{ include "swgi.fullname" . }}
+  namespace: {{ include "swgi.namespace" . }}
+spec:
+  image: "{{ .Values.enforcement.image.repository }}:{{ .Values.enforcement.image.tag }}"
+  replicas: {{ .Values.enforcement.replicas }}
+  port: {{ .Values.enforcement.port }}
+  swgiMode: {{ .Values.config.swgiMode | quote }}
+  logLevel: {{ .Values.config.logLevel | quote }}
+  logFormat: {{ .Values.config.logFormat | quote }}
+  orgId: {{ required "commandCenter.orgId is required" .Values.commandCenter.orgId | quote }}
+  clusterId: {{ required "commandCenter.clusterId is required" .Values.commandCenter.clusterId | quote }}
+  nodeId: {{ required "commandCenter.clusterId is required" .Values.commandCenter.clusterId | quote }}
+  policyId: {{ .Values.commandCenter.policyId | quote }}
+  policyPath: "/opt/app-root/src/swgi-openshift/data/input/policy.json"
+  commandCenter:
+    url: {{ .Values.commandCenter.url | quote }}
+    orgId: {{ required "commandCenter.orgId is required" .Values.commandCenter.orgId | quote }}
+    clusterId: {{ required "commandCenter.clusterId is required" .Values.commandCenter.clusterId | quote }}
+    policyId: {{ .Values.commandCenter.policyId | quote }}
+    operatorToken: {{ required "commandCenter.operatorToken is required" .Values.commandCenter.operatorToken | quote }}
+    publicSigningKeyPem: |
+{{ required "commandCenter.publicSigningKeyPem is required" .Values.commandCenter.publicSigningKeyPem | indent 6 }}
+    timeoutSeconds: {{ .Values.commandCenter.timeoutSeconds }}
+  receiptStoreBackend: {{ .Values.config.receiptStoreBackend | quote }}
+  receiptDbPath: {{ .Values.config.receiptDbPath | quote }}
+  databaseUrl: {{ .Values.config.databaseUrl | quote }}
+  dbConnectTimeoutSeconds: {{ .Values.config.dbConnectTimeoutSeconds }}
+  runDbMigrations: {{ .Values.config.runDbMigrations }}
+  tlsEnabled: {{ .Values.config.tlsEnabled }}
+  metricsEnabled: {{ .Values.config.metricsEnabled }}
+  serviceAccountName: {{ include "swgi.serviceAccountName" . | quote }}
+  tokens:
+    admin: {{ .Values.runtime.adminApiToken | quote }}
+    viewer: {{ .Values.runtime.viewerApiToken | quote }}
+  signingKey:
+    pem: |
+{{ .Values.runtime.signingKey | indent 6 }}
+  resources:
+{{ toYaml .Values.resources.enforcement | indent 4 }}

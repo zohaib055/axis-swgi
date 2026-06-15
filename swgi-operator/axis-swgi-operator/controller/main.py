@@ -3,12 +3,22 @@ from __future__ import annotations
 import kopf
 import kubernetes
 
-from .resources import (
-    configmap_manifest,
-    deployment_manifest,
-    secret_manifest,
-    service_manifest,
-)
+try:
+    from .command_center import send_reconcile_heartbeat
+    from .resources import (
+        configmap_manifest,
+        deployment_manifest,
+        secret_manifest,
+        service_manifest,
+    )
+except ImportError:
+    from command_center import send_reconcile_heartbeat
+    from resources import (
+        configmap_manifest,
+        deployment_manifest,
+        secret_manifest,
+        service_manifest,
+    )
 
 
 GROUP = "swgi.io"
@@ -119,10 +129,11 @@ def reconcile(
     **_: object,
 ) -> dict[str, object]:
     reconcile_instance(name=name, namespace=namespace, spec=spec)
+    message = send_reconcile_heartbeat(spec=spec, namespace=namespace)
     status = {
         "observedGeneration": meta.get("generation", 1),
         "phase": "Ready",
-        "message": "SWGI operand reconciled",
+        "message": f"SWGI operand reconciled. {message}",
         "readyReplicas": int(spec.get("replicas", 1)),
     }
     patch_status(name=name, namespace=namespace, status=status)

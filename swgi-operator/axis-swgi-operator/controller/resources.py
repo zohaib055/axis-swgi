@@ -19,6 +19,9 @@ def configmap_manifest(
     namespace: str,
     spec: dict[str, Any],
 ) -> dict[str, Any]:
+    command_center = spec.get("commandCenter", {})
+    command_center_url = str(command_center.get("url") or spec.get("commandCenterUrl") or "")
+    cluster_id = str(command_center.get("clusterId") or spec.get("clusterId") or spec.get("nodeId", "fen-ocp-001"))
     data = {
         "SWGI_MODE": str(spec.get("swgiMode", "production")),
         "HOST": "0.0.0.0",
@@ -26,8 +29,12 @@ def configmap_manifest(
         "LOG_LEVEL": str(spec.get("logLevel", "INFO")),
         "LOG_FORMAT": str(spec.get("logFormat", "json")),
         "SWGI_ORG_ID": str(spec.get("orgId", "org-prod")),
-        "SWGI_NODE_ID": str(spec.get("nodeId", "fen-ocp-001")),
-        "POLICY_PATH": str(spec.get("policyPath", "/opt/app-root/src/axis-swgi-api/data/input/policy.json")),
+        "SWGI_NODE_ID": cluster_id,
+        "COMMAND_CENTER_URL": command_center_url,
+        "ORG_ID": str(command_center.get("orgId") or spec.get("orgId", "org-prod")),
+        "CLUSTER_ID": cluster_id,
+        "POLICY_ID": str(command_center.get("policyId") or spec.get("policyId", "")),
+        "POLICY_PATH": str(spec.get("policyPath", "/opt/app-root/src/swgi-openshift/data/input/policy.json")),
         "SIGNING_KEY_PATH": "/tmp/secrets/signing_key_ed25519.pem",
         "RECEIPT_STORE_BACKEND": str(spec.get("receiptStoreBackend", "sqlite")),
         "RECEIPT_DB_PATH": str(spec.get("receiptDbPath", "/tmp/swgi/receipts.db")),
@@ -57,9 +64,12 @@ def secret_manifest(
 ) -> dict[str, Any]:
     tokens = spec.get("tokens", {})
     signing = spec.get("signingKey", {})
+    command_center = spec.get("commandCenter", {})
     string_data = {
         "ADMIN_API_TOKEN": str(tokens.get("admin", "change-admin-token")),
         "VIEWER_API_TOKEN": str(tokens.get("viewer", "change-viewer-token")),
+        "OPERATOR_TOKEN": str(command_center.get("operatorToken") or spec.get("operatorToken") or ""),
+        "PUBLIC_SIGNING_KEY_PEM": str(command_center.get("publicSigningKeyPem") or spec.get("publicSigningKeyPem") or ""),
         "signing_key_ed25519.pem": str(
             signing.get(
                 "pem",
