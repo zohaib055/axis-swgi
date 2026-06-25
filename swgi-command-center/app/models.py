@@ -8,6 +8,14 @@ from .modules.billing.schemas import (
     PlanResponse,
     UsageResponse,
 )
+from .modules.marketplace.schemas import (
+    GoogleMarketplaceAccountResponse,
+    GoogleMarketplaceActivationRequest,
+    GoogleMarketplaceActivationResponse,
+    GoogleMarketplaceEntitlementResponse,
+    GoogleMarketplacePubSubPushRequest,
+    GoogleMarketplacePubSubResponse,
+)
 from .modules.clusters.schemas import (
     ClusterCreateRequest,
     ClusterRegistrationResponse,
@@ -55,6 +63,12 @@ __all__ = [
     "ExecutionResponse",
     "ExecutionStatusRequest",
     "IntentDecisionResponse",
+    "GoogleMarketplaceAccountResponse",
+    "GoogleMarketplaceActivationRequest",
+    "GoogleMarketplaceActivationResponse",
+    "GoogleMarketplaceEntitlementResponse",
+    "GoogleMarketplacePubSubPushRequest",
+    "GoogleMarketplacePubSubResponse",
     "LoginRequest",
     "LoginResponse",
     "MarketplaceUsageEventResponse",

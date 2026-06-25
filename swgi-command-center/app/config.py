@@ -39,6 +39,33 @@ class Settings(BaseModel):
     viewer_api_token: str = Field(default_factory=lambda: os.getenv("VIEWER_API_TOKEN", ""))
     api_key_hash_secret: str = Field(default_factory=lambda: os.getenv("API_KEY_HASH_SECRET", ""))
     metrics_enabled: bool = Field(default_factory=lambda: os.getenv("METRICS_ENABLED", "true").lower() == "true")
+    google_marketplace_product_mode: str = Field(
+        default_factory=lambda: os.getenv("GOOGLE_MARKETPLACE_PRODUCT_MODE", "integrated_saas").strip().lower()
+    )
+    google_marketplace_saas_service_name: str = Field(
+        default_factory=lambda: os.getenv(
+            "GOOGLE_MARKETPLACE_SAAS_SERVICE_NAME",
+            "axis-swgi-saas.endpoints.axissystems-public.cloud.goog",
+        )
+    )
+    google_marketplace_activation_url: str = Field(
+        default_factory=lambda: os.getenv(
+            "GOOGLE_MARKETPLACE_ACTIVATION_URL",
+            "https://axissystems.io/marketplace/google/activate",
+        )
+    )
+    google_marketplace_provider_id: str = Field(
+        default_factory=lambda: os.getenv("GOOGLE_MARKETPLACE_PROVIDER_ID", "axissystems-public")
+    )
+    google_marketplace_jwt_audience: str = Field(
+        default_factory=lambda: os.getenv("GOOGLE_MARKETPLACE_JWT_AUDIENCE", "axissystems.io")
+    )
+    google_marketplace_procurement_enabled: bool = Field(
+        default_factory=lambda: os.getenv("GOOGLE_MARKETPLACE_PROCUREMENT_ENABLED", "false").lower() == "true"
+    )
+    google_marketplace_pubsub_token: str = Field(
+        default_factory=lambda: os.getenv("GOOGLE_MARKETPLACE_PUBSUB_TOKEN", "")
+    )
 
     def validate_runtime(self) -> None:
         if self.swgi_mode != "production":

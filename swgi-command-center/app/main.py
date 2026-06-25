@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import json
 import time
 from pathlib import Path
 from typing import Any
@@ -10,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
-from fastapi.responses import JSONResponse, PlainTextResponse
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.security import HTTPAuthorizationCredentials
 from prometheus_client import Counter, Histogram, generate_latest
 
@@ -31,6 +32,13 @@ from .auth import (
 )
 from .config import settings
 from .db import CommandCenterStore
+from .google_marketplace import (
+    GoogleMarketplaceError,
+    PartnerProcurementClient,
+    decode_pubsub_message,
+    marketplace_account_from_claims,
+    verify_marketplace_jwt,
+)
 from .logging_config import configure_logging
 from .models import (
     ApiKeyCreateRequest,
@@ -43,6 +51,12 @@ from .models import (
     ExecutionIntentRequest,
     ExecutionResponse,
     ExecutionStatusRequest,
+    GoogleMarketplaceAccountResponse,
+    GoogleMarketplaceActivationRequest,
+    GoogleMarketplaceActivationResponse,
+    GoogleMarketplaceEntitlementResponse,
+    GoogleMarketplacePubSubPushRequest,
+    GoogleMarketplacePubSubResponse,
     IntentDecisionResponse,
     LoginRequest,
     LoginResponse,
@@ -534,11 +548,359 @@ def update_setting(
     auth: AuthContext = Depends(get_auth_context),
 ) -> dict[str, Any]:
     require_role(auth, {"platform_admin"})
-    if setting_key not in {"security", "onboarding"}:
+    if setting_key not in {"security", "onboarding", "marketplace"}:
         raise HTTPException(status_code=404, detail="Setting not found")
     updated = store.update_setting(setting_key, payload)
     _audit(auth, action="update_setting", resource_type="setting", resource_id=setting_key, request=request)
     return updated
+
+
+def _deployment_assets() -> list[str]:
+    return ["terraform", "helm", "artifact_registry", "gke_anthos_docs"]
+
+
+def _marketplace_product_service_name() -> str:
+    return settings.google_marketplace_saas_service_name
+
+
+def _pubsub_authorized(request: Request) -> bool:
+    if not settings.google_marketplace_pubsub_token:
+        return True
+    token = request.headers.get("x-swgi-marketplace-token", "")
+    auth_header = request.headers.get("authorization", "")
+    bearer = auth_header.removeprefix("Bearer ").strip() if auth_header.lower().startswith("bearer ") else ""
+    return constant_time_equal(token, settings.google_marketplace_pubsub_token) or constant_time_equal(
+        bearer,
+        settings.google_marketplace_pubsub_token,
+    )
+
+
+def _procurement_status(result: Any) -> tuple[bool, str | None]:
+    if not result.called:
+        return False, None
+    if result.ok:
+        return True, None
+    return False, result.error
+
+
+def _marketplace_activation_payload() -> GoogleMarketplaceActivationResponse:
+    return GoogleMarketplaceActivationResponse(
+        status="ready_for_account_linking",
+        product_service_name=_marketplace_product_service_name(),
+        activation_url=settings.google_marketplace_activation_url,
+        deployment_assets=_deployment_assets(),
+    )
+
+
+def _marketplace_activation_html(token: str | None) -> str:
+    dashboard_url = "https://swgi-command-center-frontend-514380078124.us-central1.run.app"
+    token_value = json.dumps(token or "")
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Activate Axis SWGI</title>
+  <style>
+    :root {{
+      color-scheme: dark;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #0b1017;
+      color: #eef4f8;
+    }}
+    body {{
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      background:
+        radial-gradient(circle at top left, rgba(24, 124, 118, .22), transparent 34rem),
+        linear-gradient(145deg, #0b1017 0%, #111821 54%, #091015 100%);
+    }}
+    main {{
+      width: min(92vw, 560px);
+      border: 1px solid rgba(151, 176, 188, .22);
+      background: rgba(12, 18, 25, .82);
+      box-shadow: 0 24px 80px rgba(0, 0, 0, .32);
+      border-radius: 8px;
+      padding: 32px;
+    }}
+    h1 {{
+      margin: 0 0 12px;
+      font-size: 28px;
+      line-height: 1.15;
+      letter-spacing: 0;
+    }}
+    p {{
+      margin: 0 0 18px;
+      color: #b7c4cb;
+      line-height: 1.55;
+    }}
+    .status {{
+      margin-top: 22px;
+      padding: 14px 16px;
+      border-radius: 6px;
+      background: rgba(20, 29, 38, .9);
+      border: 1px solid rgba(151, 176, 188, .18);
+      color: #dce7ec;
+      min-height: 24px;
+    }}
+    a {{
+      color: #70e0ce;
+      text-decoration: none;
+      font-weight: 650;
+    }}
+    a:hover {{
+      text-decoration: underline;
+    }}
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Activate Axis SWGI</h1>
+    <p>Your Google Cloud Marketplace subscription is ready to connect to SWGI Command Center.</p>
+    <p>After activation, return to the Command Center dashboard to finish customer onboarding and deployment access.</p>
+    <div class="status" id="status">Checking Marketplace activation token...</div>
+  </main>
+  <script>
+    const marketplaceToken = {token_value};
+    const statusNode = document.getElementById("status");
+    const dashboardUrl = "{dashboard_url}";
+
+    async function activate() {{
+      if (!marketplaceToken) {{
+        statusNode.innerHTML = 'Ready for Marketplace activation. Open this page from Google Cloud Marketplace or continue to <a href="' + dashboardUrl + '">SWGI Command Center</a>.';
+        return;
+      }}
+      try {{
+        const response = await fetch(window.location.pathname, {{
+          method: "POST",
+          headers: {{ "content-type": "application/json" }},
+          body: JSON.stringify({{ "marketplace_token": marketplaceToken }})
+        }});
+        const payload = await response.json();
+        if (!response.ok) {{
+          throw new Error(payload.detail || "Activation failed");
+        }}
+        window.history.replaceState(null, "", window.location.pathname);
+        statusNode.innerHTML = 'Marketplace account captured. Continue in <a href="' + dashboardUrl + '">SWGI Command Center</a> to link the customer organization.';
+      }} catch (error) {{
+        statusNode.textContent = error instanceof Error ? error.message : "Activation failed";
+      }}
+    }}
+
+    activate();
+  </script>
+</body>
+</html>"""
+
+
+@app.get("/marketplace/google/activate")
+def google_marketplace_activation_landing(request: Request) -> Response:
+    payload = _marketplace_activation_payload()
+    accept = request.headers.get("accept", "")
+    if "application/json" in accept and "text/html" not in accept:
+        return payload
+    token = request.query_params.get("x-gcp-marketplace-token") or request.query_params.get("marketplace_token")
+    return HTMLResponse(_marketplace_activation_html(token))
+
+
+@app.post("/marketplace/google/activate", response_model=GoogleMarketplaceActivationResponse)
+async def google_marketplace_public_activate(request: Request) -> GoogleMarketplaceActivationResponse:
+    body: dict[str, Any] = {}
+    content_type = request.headers.get("content-type", "")
+    if "application/json" in content_type:
+        try:
+            parsed_body = await request.json()
+            body = parsed_body if isinstance(parsed_body, dict) else {}
+        except json.JSONDecodeError:
+            body = {}
+    token = (
+        request.query_params.get("x-gcp-marketplace-token")
+        or request.query_params.get("marketplace_token")
+        or body.get("x-gcp-marketplace-token")
+        or body.get("marketplace_token")
+    )
+    if not token:
+        raise HTTPException(status_code=400, detail="Marketplace token is required")
+    try:
+        claims = verify_marketplace_jwt(token)
+        account = marketplace_account_from_claims(claims)
+    except GoogleMarketplaceError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    stored = store.upsert_google_marketplace_account(
+        marketplace_account_id=account["marketplace_account_id"],
+        provider_id=settings.google_marketplace_provider_id,
+        product_service_name=_marketplace_product_service_name(),
+        google_user_identity=account.get("google_user_identity"),
+        google_roles=account.get("google_roles"),
+        raw_account=account.get("raw_account"),
+    )
+    return GoogleMarketplaceActivationResponse(
+        status="account_link_required",
+        product_service_name=_marketplace_product_service_name(),
+        marketplace_account_id=stored["marketplace_account_id"],
+        org_id=stored["org_id"],
+        approval_state=stored["approval_state"],
+        activation_url=settings.google_marketplace_activation_url,
+        deployment_assets=_deployment_assets(),
+    )
+
+
+@app.post("/v1/marketplace/google/activate", response_model=GoogleMarketplaceActivationResponse)
+def google_marketplace_activate_for_org(
+    req: GoogleMarketplaceActivationRequest,
+    request: Request,
+    auth: AuthContext = Depends(get_auth_context),
+) -> GoogleMarketplaceActivationResponse:
+    require_role(auth, {"platform_admin", "org_admin"})
+    org_id = _org_filter_for(auth, req.org_id or auth.org_id)
+    if not org_id or not store.get_org(org_id):
+        raise HTTPException(status_code=404, detail="Org not found")
+    if not req.marketplace_token:
+        raise HTTPException(status_code=400, detail="Marketplace token is required")
+    try:
+        claims = verify_marketplace_jwt(req.marketplace_token)
+        account = marketplace_account_from_claims(claims)
+    except GoogleMarketplaceError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    procurement = PartnerProcurementClient().approve_account(account["marketplace_account_id"])
+    approved, procurement_error = _procurement_status(procurement)
+    stored = store.upsert_google_marketplace_account(
+        marketplace_account_id=account["marketplace_account_id"],
+        provider_id=settings.google_marketplace_provider_id,
+        product_service_name=_marketplace_product_service_name(),
+        org_id=org_id,
+        google_user_identity=account.get("google_user_identity"),
+        google_roles=account.get("google_roles"),
+        raw_account=account.get("raw_account"),
+        approved=procurement.ok,
+        approval_state="approved" if procurement.ok else "pending",
+    )
+    _audit(
+        auth,
+        action="google_marketplace_activate",
+        resource_type="google_marketplace_account",
+        resource_id=stored["marketplace_account_id"],
+        request=request,
+    )
+    return GoogleMarketplaceActivationResponse(
+        status="activated" if procurement.ok else "linked_pending_procurement",
+        product_service_name=_marketplace_product_service_name(),
+        marketplace_account_id=stored["marketplace_account_id"],
+        org_id=stored["org_id"],
+        approval_state=stored["approval_state"],
+        activation_url=settings.google_marketplace_activation_url,
+        procurement_account_approved=approved,
+        procurement_error=procurement_error,
+        deployment_assets=_deployment_assets(),
+    )
+
+
+@app.post("/v1/marketplace/google/pubsub", response_model=GoogleMarketplacePubSubResponse)
+def google_marketplace_pubsub_push(
+    req: GoogleMarketplacePubSubPushRequest,
+    request: Request,
+) -> GoogleMarketplacePubSubResponse:
+    if not _pubsub_authorized(request):
+        raise HTTPException(status_code=401, detail="Unauthorized Marketplace Pub/Sub push")
+    try:
+        payload = decode_pubsub_message(req.message)
+    except GoogleMarketplaceError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    event_id = payload.get("eventId") or req.message.get("messageId") or str(uuid.uuid4())
+    event_type = payload.get("eventType") or "ACCOUNT_NOTIFICATION"
+    provider_id = payload.get("providerId") or settings.google_marketplace_provider_id
+    account_payload = payload.get("account") or {}
+    entitlement_payload = payload.get("entitlement") or {}
+    account_id = account_payload.get("id") or entitlement_payload.get("account")
+    entitlement_id = entitlement_payload.get("id")
+    procurement = None
+
+    if account_id:
+        store.upsert_google_marketplace_account(
+            marketplace_account_id=account_id,
+            provider_id=provider_id,
+            product_service_name=_marketplace_product_service_name(),
+            state=account_payload.get("state") or "ACCOUNT_ACTIVE",
+            raw_account=account_payload or payload,
+        )
+
+    if entitlement_id:
+        entitlement_state = entitlement_payload.get("state") or event_type
+        plan = entitlement_payload.get("plan")
+        pending_plan = entitlement_payload.get("newPendingPlan")
+        if event_type == "ENTITLEMENT_CREATION_REQUESTED":
+            procurement = PartnerProcurementClient(provider_id).approve_entitlement(entitlement_id)
+            if procurement.ok:
+                entitlement_state = "ENTITLEMENT_ACTIVE"
+        elif event_type == "ENTITLEMENT_PLAN_CHANGE_REQUESTED" and pending_plan:
+            procurement = PartnerProcurementClient(provider_id).approve_plan_change(entitlement_id, pending_plan)
+        elif event_type in {"ENTITLEMENT_CANCELLED", "ENTITLEMENT_PENDING_CANCELLATION"}:
+            procurement = None
+
+        store.upsert_google_marketplace_entitlement(
+            entitlement_id=entitlement_id,
+            marketplace_account_id=account_id,
+            provider_id=provider_id,
+            product_service_name=_marketplace_product_service_name(),
+            plan=plan,
+            pending_plan=pending_plan,
+            state=entitlement_state,
+            usage_reporting_id=entitlement_payload.get("usageReportingId"),
+            offer=entitlement_payload.get("offer") or entitlement_payload.get("newPendingOffer"),
+            last_event_id=event_id,
+            raw_entitlement=entitlement_payload,
+        )
+
+    event_status = "processed"
+    event_error = procurement.error if procurement and not procurement.ok else None
+    if event_error:
+        event_status = "procurement_failed"
+    store.record_google_marketplace_event(
+        event_id=event_id,
+        event_type=event_type,
+        provider_id=provider_id,
+        marketplace_account_id=account_id,
+        entitlement_id=entitlement_id,
+        payload=payload,
+        status=event_status,
+        last_error=event_error,
+    )
+    return GoogleMarketplacePubSubResponse(
+        status=event_status,
+        event_id=event_id,
+        event_type=event_type,
+        account_id=account_id,
+        entitlement_id=entitlement_id,
+        procurement_action=procurement.action if procurement else None,
+        procurement_error=event_error,
+    )
+
+
+@app.get("/v1/marketplace/google/accounts", response_model=list[GoogleMarketplaceAccountResponse])
+def google_marketplace_accounts(
+    org_id: str | None = None,
+    auth: AuthContext = Depends(get_auth_context),
+) -> list[GoogleMarketplaceAccountResponse]:
+    require_role(auth, {"platform_admin", "platform_viewer", "org_admin", "org_viewer"})
+    scoped_org_id = _org_filter_for(auth, org_id)
+    return [GoogleMarketplaceAccountResponse(**row) for row in store.list_google_marketplace_accounts(scoped_org_id)]
+
+
+@app.get("/v1/marketplace/google/entitlements", response_model=list[GoogleMarketplaceEntitlementResponse])
+def google_marketplace_entitlements(
+    org_id: str | None = None,
+    state: str | None = None,
+    auth: AuthContext = Depends(get_auth_context),
+) -> list[GoogleMarketplaceEntitlementResponse]:
+    require_role(auth, {"platform_admin", "platform_viewer", "org_admin", "org_viewer"})
+    scoped_org_id = _org_filter_for(auth, org_id)
+    rows = store.list_google_marketplace_entitlements(org_id=scoped_org_id, state=state)
+    return [GoogleMarketplaceEntitlementResponse(**row) for row in rows]
 
 
 @app.patch("/v1/users/{user_id}", response_model=UserResponse)
@@ -888,17 +1250,17 @@ def google_marketplace_service_control_operations(
         operations.append(
             {
                 "operationId": event["event_id"],
-                "operationName": event["metric_name"],
-                "consumerId": f"project:{event['usage_reporting_id']}" if event.get("usage_reporting_id") else None,
+                "operationName": "Trust Receipts Usage Report",
+                "consumerId": event.get("usage_reporting_id"),
                 "startTime": event["usage_time"].isoformat(),
                 "endTime": event["usage_time"].isoformat(),
                 "metricValueSets": [
                     {
-                        "metricName": event["metric_name"],
+                        "metricName": f"{_marketplace_product_service_name()}/{event['metric_name']}",
                         "metricValues": [{"int64Value": event["quantity"]}],
                     }
                 ],
-                "labels": event["labels"],
+                "userLabels": event["labels"],
             }
         )
     return {"operations": operations}

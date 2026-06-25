@@ -91,12 +91,16 @@ export function AppSidebar() {
     <Sidebar collapsible="icon">
       <SidebarHeader className="border-b border-sidebar-border">
         <div className="flex items-center gap-2 px-2 py-2">
-          <div className="flex h-8 w-8 items-center justify-center rounded-md bg-sidebar-primary text-sidebar-primary-foreground">
+          <div className="flex h-8 w-8 items-center justify-center rounded-md bg-sidebar-primary text-sidebar-primary-foreground shadow-sm">
             <Lock className="h-4 w-4" />
           </div>
-          <div className="flex flex-col leading-tight">
-            <span className="text-sm font-semibold text-sidebar-foreground">SWGI</span>
-            <span className="text-[10px] text-sidebar-foreground/60">Command Center</span>
+          <div className="flex min-w-0 flex-col leading-tight">
+            <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-sidebar-foreground/70">
+              Axis Systems SWGI
+            </span>
+            <span className="truncate text-sm font-semibold text-sidebar-foreground">
+              Command Center
+            </span>
           </div>
         </div>
       </SidebarHeader>
@@ -109,7 +113,7 @@ export function AppSidebar() {
         <div className="min-w-0 text-[10px] text-sidebar-foreground/60">
           <div className="flex items-center gap-2">
             <span className="h-1.5 w-1.5 rounded-full bg-success" />
-            API healthy · v1.8.3
+            Axis control plane · API healthy
           </div>
           {auth.user && <div className="truncate pt-1">{roleLabel(auth.user.role)}</div>}
         </div>

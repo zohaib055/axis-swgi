@@ -76,8 +76,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "SWGI Command Center" },
-      { name: "description", content: "Kubernetes Execution Governance — signed Trust Receipts, metadata-only control plane." },
+      { title: "Axis Systems SWGI Command Center" },
+      { name: "description", content: "Axis Systems SWGI execution governance, signed Trust Receipts, and metadata-only control plane." },
     ],
     links: [{ rel: "stylesheet", href: appCss }],
   }),
@@ -133,7 +133,7 @@ function AppHeader() {
     <header className="flex h-12 items-center gap-2 border-b border-border bg-background px-3">
       <SidebarTrigger />
       <span className="text-xs text-muted-foreground">
-        Metadata-only · Signed Trust Receipts · Tenant-isolated
+        Axis Systems SWGI · Signed Trust Receipts · Tenant-isolated
       </span>
       <div className="ml-auto flex items-center gap-3 text-xs text-muted-foreground">
         <div className="hidden text-right sm:block">

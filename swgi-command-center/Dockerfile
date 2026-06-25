@@ -14,7 +14,7 @@ COPY swgi_core /app/swgi_core
 COPY swgi-command-center /app/swgi-command-center
 
 WORKDIR /app/swgi-command-center
-RUN poetry install --only main --no-root
+RUN poetry lock && poetry install --only main --no-root
 
 EXPOSE 8081
 

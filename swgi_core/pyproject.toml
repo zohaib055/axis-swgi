@@ -13,7 +13,7 @@ authors = [
 ]
 license = { text = "Proprietary" }
 dependencies = [
-  "cryptography>=43.0.0"
+  "cryptography>=49.0.0,<50.0.0"
 ]
 
 [tool.setuptools]

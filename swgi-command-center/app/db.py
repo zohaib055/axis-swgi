@@ -16,6 +16,9 @@ from .orm import (
     Cluster,
     ControlPlaneSetting,
     ExecutionRequest,
+    GoogleMarketplaceAccount,
+    GoogleMarketplaceEntitlement,
+    GoogleMarketplaceEvent,
     FailedAuthEvent,
     MarketplaceUsageEvent,
     Namespace,
@@ -126,6 +129,42 @@ MARKETPLACE_USAGE_FIELDS = (
     "last_error",
     "created_at",
     "updated_at",
+)
+GOOGLE_MARKETPLACE_ACCOUNT_FIELDS = (
+    "marketplace_account_id",
+    "provider_id",
+    "product_service_name",
+    "org_id",
+    "google_user_identity",
+    "google_roles",
+    "state",
+    "approval_state",
+    "raw_account",
+    "created_at",
+    "updated_at",
+    "approved_at",
+)
+GOOGLE_MARKETPLACE_ENTITLEMENT_FIELDS = (
+    "entitlement_id",
+    "marketplace_account_id",
+    "org_id",
+    "provider_id",
+    "product_service_name",
+    "plan",
+    "pending_plan",
+    "state",
+    "authority_state",
+    "usage_reporting_id",
+    "authority_domain_id",
+    "offer",
+    "last_event_id",
+    "raw_entitlement",
+    "created_at",
+    "updated_at",
+    "activated_at",
+    "cancelled_at",
+    "authority_state_updated_at",
+    "pilot_expires_at",
 )
 
 
@@ -573,8 +612,21 @@ class CommandCenterStore:
                         billable=receipt["decision"] == "ALLOW",
                     )
                 )
-            exists_marketplace_event = session.get(MarketplaceUsageEvent, receipt["receipt_id"])
-            if receipt["decision"] in {"ALLOW", "MODIFY"} and not exists_marketplace_event:
+            entitlement = session.scalars(
+                select(GoogleMarketplaceEntitlement)
+                .where(
+                    GoogleMarketplaceEntitlement.org_id == receipt["org_id"],
+                    GoogleMarketplaceEntitlement.state.in_(
+                        ["ENTITLEMENT_ACTIVE", "ENTITLEMENT_PENDING_CANCELLATION", "active"]
+                    ),
+                )
+                .order_by(GoogleMarketplaceEntitlement.updated_at.desc())
+            ).first()
+            usage_reporting_id = (
+                receipt.get("marketplace", {}).get("usage_reporting_id")
+                or (entitlement.usage_reporting_id if entitlement else None)
+            )
+            if not session.get(MarketplaceUsageEvent, receipt["receipt_id"]):
                 session.add(
                     MarketplaceUsageEvent(
                         event_id=receipt["receipt_id"],
@@ -582,17 +634,22 @@ class CommandCenterStore:
                         cluster_id=receipt["cluster_id"],
                         namespace=receipt["namespace"],
                         receipt_id=receipt["receipt_id"],
-                        metric_name="swgi_governed_execution",
+                        metric_name="trust_receipts",
                         quantity=1,
                         unit="1",
                         usage_time=datetime.fromisoformat(receipt["created_at"]),
-                        usage_reporting_id=receipt.get("marketplace", {}).get("usage_reporting_id"),
+                        usage_reporting_id=usage_reporting_id,
                         labels={
                             "cloudmarketplace.googleapis.com/resource_name": receipt["workload_id"],
                             "swgi_org_id": receipt["org_id"],
                             "swgi_cluster_id": receipt["cluster_id"],
                             "swgi_namespace": receipt["namespace"],
                             "swgi_decision": receipt["decision"],
+                            "swgi_authority_domain_id": (
+                                receipt.get("marketplace", {}).get("authority_domain_id")
+                                or (entitlement.authority_domain_id if entitlement else "")
+                            ),
+                            "swgi_authority_state": entitlement.authority_state if entitlement else "PILOT_VALIDATION",
                         },
                     )
                 )
@@ -709,6 +766,195 @@ class CommandCenterStore:
                 row.last_reported_at = now
             session.flush()
             return _as_dict(row, MARKETPLACE_USAGE_FIELDS)
+
+    def upsert_google_marketplace_account(
+        self,
+        *,
+        marketplace_account_id: str,
+        provider_id: str,
+        product_service_name: str,
+        org_id: str | None = None,
+        google_user_identity: str | None = None,
+        google_roles: list[str] | None = None,
+        state: str = "ACCOUNT_ACTIVE",
+        approval_state: str = "pending",
+        raw_account: dict[str, Any] | None = None,
+        approved: bool = False,
+    ) -> dict[str, Any]:
+        now = datetime.now(tz=timezone.utc)
+        with session_scope(self.session_factory) as session:
+            row = session.get(GoogleMarketplaceAccount, marketplace_account_id)
+            if not row:
+                row = GoogleMarketplaceAccount(
+                    marketplace_account_id=marketplace_account_id,
+                    provider_id=provider_id,
+                    product_service_name=product_service_name,
+                    org_id=org_id,
+                    google_user_identity=google_user_identity,
+                    google_roles=google_roles or [],
+                    state=state,
+                    approval_state=approval_state,
+                    raw_account=raw_account or {},
+                )
+                session.add(row)
+            else:
+                row.provider_id = provider_id
+                row.product_service_name = product_service_name
+                row.state = state or row.state
+                row.raw_account = raw_account or row.raw_account
+                if org_id:
+                    row.org_id = org_id
+                if google_user_identity:
+                    row.google_user_identity = google_user_identity
+                if google_roles is not None:
+                    row.google_roles = google_roles
+                row.approval_state = approval_state or row.approval_state
+            if approved:
+                row.approval_state = "approved"
+                row.approved_at = now
+            row.updated_at = now
+            session.flush()
+            return _as_dict(row, GOOGLE_MARKETPLACE_ACCOUNT_FIELDS)
+
+    def list_google_marketplace_accounts(self, org_id: str | None = None) -> list[dict[str, Any]]:
+        stmt = select(GoogleMarketplaceAccount).order_by(GoogleMarketplaceAccount.updated_at.desc())
+        if org_id:
+            stmt = stmt.where(GoogleMarketplaceAccount.org_id == org_id)
+        with session_scope(self.session_factory) as session:
+            return [_as_dict(row, GOOGLE_MARKETPLACE_ACCOUNT_FIELDS) for row in session.scalars(stmt).all()]
+
+    def upsert_google_marketplace_entitlement(
+        self,
+        *,
+        entitlement_id: str,
+        provider_id: str,
+        product_service_name: str,
+        marketplace_account_id: str | None = None,
+        org_id: str | None = None,
+        plan: str | None = None,
+        pending_plan: str | None = None,
+        state: str = "pending",
+        authority_state: str | None = None,
+        usage_reporting_id: str | None = None,
+        authority_domain_id: str | None = None,
+        offer: str | None = None,
+        last_event_id: str | None = None,
+        raw_entitlement: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        now = datetime.now(tz=timezone.utc)
+        with session_scope(self.session_factory) as session:
+            row = session.get(GoogleMarketplaceEntitlement, entitlement_id)
+            if not row:
+                row = GoogleMarketplaceEntitlement(
+                    entitlement_id=entitlement_id,
+                    provider_id=provider_id,
+                    product_service_name=product_service_name,
+                    marketplace_account_id=marketplace_account_id,
+                    org_id=org_id,
+                    plan=plan,
+                    pending_plan=pending_plan,
+                    state=state,
+                    authority_state=authority_state or "PILOT_VALIDATION",
+                    usage_reporting_id=usage_reporting_id,
+                    authority_domain_id=authority_domain_id,
+                    offer=offer,
+                    last_event_id=last_event_id,
+                    raw_entitlement=raw_entitlement or {},
+                )
+                session.add(row)
+            else:
+                row.provider_id = provider_id
+                row.product_service_name = product_service_name
+                row.state = state or row.state
+                row.raw_entitlement = raw_entitlement or row.raw_entitlement
+                row.last_event_id = last_event_id or row.last_event_id
+                if marketplace_account_id:
+                    row.marketplace_account_id = marketplace_account_id
+                if org_id:
+                    row.org_id = org_id
+                if plan:
+                    row.plan = plan
+                if pending_plan is not None:
+                    row.pending_plan = pending_plan
+                if authority_state:
+                    row.authority_state = authority_state
+                    row.authority_state_updated_at = now
+                if usage_reporting_id:
+                    row.usage_reporting_id = usage_reporting_id
+                if authority_domain_id:
+                    row.authority_domain_id = authority_domain_id
+                if offer:
+                    row.offer = offer
+            if state in {"ENTITLEMENT_ACTIVE", "active"} and row.activated_at is None:
+                row.activated_at = now
+            if state in {"ENTITLEMENT_CANCELLED", "cancelled"}:
+                row.cancelled_at = now
+            row.updated_at = now
+            session.flush()
+            return _as_dict(row, GOOGLE_MARKETPLACE_ENTITLEMENT_FIELDS)
+
+    def list_google_marketplace_entitlements(
+        self,
+        *,
+        org_id: str | None = None,
+        state: str | None = None,
+    ) -> list[dict[str, Any]]:
+        stmt = select(GoogleMarketplaceEntitlement).order_by(GoogleMarketplaceEntitlement.updated_at.desc())
+        if org_id:
+            stmt = stmt.where(GoogleMarketplaceEntitlement.org_id == org_id)
+        if state:
+            stmt = stmt.where(GoogleMarketplaceEntitlement.state == state)
+        with session_scope(self.session_factory) as session:
+            return [_as_dict(row, GOOGLE_MARKETPLACE_ENTITLEMENT_FIELDS) for row in session.scalars(stmt).all()]
+
+    def record_google_marketplace_event(
+        self,
+        *,
+        event_id: str,
+        event_type: str,
+        payload: dict[str, Any],
+        provider_id: str | None = None,
+        marketplace_account_id: str | None = None,
+        entitlement_id: str | None = None,
+        status: str = "processed",
+        last_error: str | None = None,
+    ) -> dict[str, Any]:
+        now = datetime.now(tz=timezone.utc)
+        with session_scope(self.session_factory) as session:
+            row = session.get(GoogleMarketplaceEvent, event_id)
+            if not row:
+                row = GoogleMarketplaceEvent(
+                    event_id=event_id,
+                    event_type=event_type,
+                    provider_id=provider_id,
+                    marketplace_account_id=marketplace_account_id,
+                    entitlement_id=entitlement_id,
+                    payload=payload,
+                    status=status,
+                    last_error=last_error,
+                    processed_at=now,
+                )
+                session.add(row)
+            else:
+                row.status = status
+                row.last_error = last_error
+                row.processed_at = now
+            session.flush()
+            return _as_dict(
+                row,
+                (
+                    "event_id",
+                    "event_type",
+                    "provider_id",
+                    "marketplace_account_id",
+                    "entitlement_id",
+                    "payload",
+                    "status",
+                    "last_error",
+                    "created_at",
+                    "processed_at",
+                ),
+            )
 
     def list_clusters(self, org_id: str | None = None) -> list[dict[str, Any]]:
         stmt = select(Cluster)

@@ -8,7 +8,7 @@ import { Activity, Server, AlertTriangle, ShieldCheck } from "lucide-react";
 
 export const Route = createFileRoute("/")({
   head: () => ({
-    meta: [{ title: "Dashboard — SWGI Command Center" }],
+    meta: [{ title: "Dashboard - Axis Systems SWGI" }],
   }),
   component: Dashboard,
 });

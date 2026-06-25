@@ -124,6 +124,63 @@ class MarketplaceUsageEvent(Base):
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
+class GoogleMarketplaceAccount(Base):
+    __tablename__ = "google_marketplace_accounts"
+
+    marketplace_account_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    provider_id: Mapped[str] = mapped_column(Text, nullable=False)
+    product_service_name: Mapped[str] = mapped_column(Text, nullable=False)
+    org_id: Mapped[str | None] = mapped_column(ForeignKey("organizations.org_id"))
+    google_user_identity: Mapped[str | None] = mapped_column(Text)
+    google_roles: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
+    state: Mapped[str] = mapped_column(Text, nullable=False, default="ACCOUNT_ACTIVE")
+    approval_state: Mapped[str] = mapped_column(Text, nullable=False, default="pending")
+    raw_account: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    approved_at: Mapped[datetime | None]
+
+
+class GoogleMarketplaceEntitlement(Base):
+    __tablename__ = "google_marketplace_entitlements"
+
+    entitlement_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    marketplace_account_id: Mapped[str | None] = mapped_column(Text)
+    org_id: Mapped[str | None] = mapped_column(ForeignKey("organizations.org_id"))
+    provider_id: Mapped[str] = mapped_column(Text, nullable=False)
+    product_service_name: Mapped[str] = mapped_column(Text, nullable=False)
+    plan: Mapped[str | None] = mapped_column(Text)
+    pending_plan: Mapped[str | None] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text, nullable=False, default="pending")
+    authority_state: Mapped[str] = mapped_column(Text, nullable=False, default="PILOT_VALIDATION")
+    usage_reporting_id: Mapped[str | None] = mapped_column(Text)
+    authority_domain_id: Mapped[str | None] = mapped_column(Text)
+    offer: Mapped[str | None] = mapped_column(Text)
+    last_event_id: Mapped[str | None] = mapped_column(Text)
+    raw_entitlement: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    activated_at: Mapped[datetime | None]
+    cancelled_at: Mapped[datetime | None]
+    authority_state_updated_at: Mapped[datetime | None]
+    pilot_expires_at: Mapped[datetime | None]
+
+
+class GoogleMarketplaceEvent(Base):
+    __tablename__ = "google_marketplace_events"
+
+    event_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    event_type: Mapped[str] = mapped_column(Text, nullable=False)
+    provider_id: Mapped[str | None] = mapped_column(Text)
+    marketplace_account_id: Mapped[str | None] = mapped_column(Text)
+    entitlement_id: Mapped[str | None] = mapped_column(Text)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    status: Mapped[str] = mapped_column(Text, nullable=False, default="processed")
+    last_error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    processed_at: Mapped[datetime | None]
+
+
 class OperatorEvent(Base):
     __tablename__ = "operator_events"
 

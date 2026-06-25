@@ -15,14 +15,18 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /opt/app-root/src
 
-RUN microdnf install -y python3.11 python3.11-pip shadow-utils && microdnf clean all
+RUN microdnf update -y \
+    && microdnf install -y python3.11 python3.11-pip shadow-utils \
+    && microdnf remove -y nodejs npm nodejs-libs nodejs-docs || true \
+    && microdnf clean all \
+    && rm -rf /var/cache/yum /var/cache/dnf /var/cache/microdnf
 RUN ln -sf /usr/bin/python3.11 /usr/bin/python3 && ln -sf /usr/bin/pip3.11 /usr/bin/pip3
 
 COPY swgi_core /opt/app-root/src/swgi_core
 COPY swgi-openshift /opt/app-root/src/swgi-openshift
 
 WORKDIR /opt/app-root/src/swgi-openshift
-RUN pip3 install --upgrade pip && pip3 install -r requirements.txt
+RUN pip3 install --upgrade pip setuptools wheel && pip3 install --upgrade -r requirements.txt
 RUN useradd --uid 10001 --create-home --shell /sbin/nologin appuser && \
     mkdir -p /tmp/secrets && \
     chown -R 10001:0 /opt/app-root/src /tmp/secrets && \

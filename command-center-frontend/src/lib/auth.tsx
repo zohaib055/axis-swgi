@@ -317,7 +317,7 @@ export function RequirePermission({ permission, children }: { permission: Permis
 
 function LoginScreen() {
   const auth = useAuth();
-  const [email, setEmail] = React.useState("admin@swgi.io");
+  const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [error, setError] = React.useState("");
   const [signupMode, setSignupMode] = React.useState(false);
@@ -332,15 +332,18 @@ function LoginScreen() {
   const [resetSubmitting, setResetSubmitting] = React.useState(false);
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
-      <Card className="w-full max-w-sm p-5">
+    <div className="flex min-h-screen items-center justify-center bg-[radial-gradient(circle_at_top_left,oklch(0.68_0.14_188_/_0.16),transparent_32rem),linear-gradient(135deg,oklch(0.985_0.003_250),oklch(0.965_0.009_255))] px-4">
+      <Card className="w-full max-w-sm border-border/80 p-5 shadow-lg">
         <div className="mb-5 flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-md bg-primary text-primary-foreground">
-            <ShieldCheck className="h-4 w-4" />
+          <div className="flex h-10 w-10 items-center justify-center rounded-md bg-primary text-primary-foreground shadow-sm">
+            <ShieldCheck className="h-5 w-5" />
           </div>
-          <div>
-            <h1 className="text-base font-semibold text-foreground">SWGI Command Center</h1>
-            <p className="text-xs text-muted-foreground">Secure admin access</p>
+          <div className="min-w-0">
+            <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-primary">
+              Axis Systems SWGI
+            </div>
+            <h1 className="text-base font-semibold text-foreground">Command Center</h1>
+            <p className="text-xs text-muted-foreground">Customer governance access</p>
           </div>
         </div>
         {signupMode ? (
@@ -373,7 +376,13 @@ function LoginScreen() {
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs">Work email</Label>
-              <Input value={email} onChange={(event) => setEmail(event.target.value)} type="email" className="h-9 text-sm" />
+              <Input
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                type="email"
+                className="h-9 text-sm"
+                placeholder="name@company.com"
+              />
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs">Password</Label>
@@ -416,7 +425,13 @@ function LoginScreen() {
           >
             <div className="space-y-1.5">
               <Label className="text-xs">Email</Label>
-              <Input value={email} onChange={(event) => setEmail(event.target.value)} type="email" className="h-9 text-sm" />
+              <Input
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                type="email"
+                className="h-9 text-sm"
+                placeholder="name@company.com"
+              />
             </div>
             {resetToken && (
               <>
@@ -457,7 +472,13 @@ function LoginScreen() {
         >
           <div className="space-y-1.5">
             <Label className="text-xs">Email</Label>
-            <Input value={email} onChange={(event) => setEmail(event.target.value)} type="email" className="h-9 text-sm" />
+            <Input
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              type="email"
+              className="h-9 text-sm"
+              placeholder="name@company.com"
+            />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Password</Label>

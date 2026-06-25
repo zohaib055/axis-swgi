@@ -1,0 +1,13 @@
+images:
+  axis-swgi-operator:
+    variables:
+      operator_image_repo:
+        type: REPO_WITH_REGISTRY_WITH_NAME
+      operator_image_tag:
+        type: TAG
+  swgi-core:
+    variables:
+      enforcement_image_repo:
+        type: REPO_WITH_REGISTRY_WITH_NAME
+      enforcement_image_tag:
+        type: TAG
